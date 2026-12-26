@@ -42,11 +42,12 @@ Automatic categorization provides suggestions. The user remains in control of wh
 ### GENERATE – Create beats
 
 - Generate tracks from the pool samples explicitly selected for use
-- Configure drum modes, sidechain, bass synthesis, variations, and transitions
+- Configure drum modes, sidechain, bass synthesis, variations, voice transitions, and drum fills
+- Play and stop the most recently generated track right in the GUI
 - Set the mood, tempo, and track length
 - Export the result as a WAV file
 
-The generator selection is saved in `auswahl_generator.json`. Settings are stored in `ohricut_einstellungen.json`, and the sample analysis cache is located at `POOL/pool_cache.json`.
+The generator selection is saved in `auswahl_generator.json`. Settings live in `ohricut_einstellungen.json` and also include mood, BPM, bars, root note, and mode; the sample analysis cache is at `POOL/pool_cache.json`. `RESULTS/` is no longer emptied when the GUI starts; the newest candidate list is restored. Duplicates and empty slices stay hidden on purpose, only their count appears in the report.
 
 ## Requirements
 
@@ -118,7 +119,7 @@ Arguments:
 |---|---|---|
 | `bars` | Number of bars (8 to 256) | `32` |
 | `bpm` | Tempo (40 to 240 BPM) | `125` |
-| `mood` | Generator mood (`Energetic`/`Energetisch`, `Relaxed`/`Entspannt`, `Minimal`) | `Energetic` / `Energetisch` |
+| `mood` | Generator mood (`Energetic`/`Energetisch`, `Relaxed`/`Entspannt`, `Minimal`) | Saved GUI setting |
 | `drum_mode` | Optional drum mode (`straight`, `break`, `shuffle`) | Saved GUI setting |
 
 Generation uses the saved generator selection and the current settings. If `drum_mode` is omitted, the saved GUI setting is used. A specified drum mode applies only to that generation run without modifying saved settings. At least one usable drum sample must be selected. The generated WAV file is saved in `GENERATED_MUSIC/`.
@@ -142,7 +143,7 @@ These working files are not automatically synchronized with the repository. If y
 
 ## Supported audio files
 
-The current import and processing workflow is designed for WAV files. Other audio formats must be converted to WAV externally before import.
+The current import and processing workflow is designed for WAV files, including float WAV (32/64-bit, WAVE_FORMAT_EXTENSIBLE, and RF64). Other audio formats must be converted to WAV externally before import. Selected samples that are unreadable or marked empty/too short report an error instead of staying silent.
 
 ## Platform notes
 
@@ -151,3 +152,13 @@ OHRICUT uses Pygame for its graphical interface and NumPy for audio processing. 
 ## Project status
 
 This repository contains the current Python source code and the sample archive. This documentation describes the features reflected in the current code; it does not claim that the application has been tested on every platform or Python version.
+
+## Bonus samples
+
+`drumsets_samples.zip` contains 59 drum samples from the Ohrinator family's sound generation as a bonus. They deliberately do not live in `RESULTS/`, because that folder can be cleared. To use them, unzip the archive and place the samples you want directly into the matching `POOL/` categories.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests
+```

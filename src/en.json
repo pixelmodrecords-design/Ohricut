@@ -15,7 +15,10 @@
     "added_to_selection": "“{name}” added to Generator Selection.",
     "removed_from_selection": "Removed from Generator Selection.",
     "generation_started": "Beat generation started …",
-    "slice_moved_to_pool": "Slice moved to POOL/{kat}/!"
+    "slice_moved_to_pool": "Slice moved to POOL/{kat}/!",
+    "no_track_yet": "No track generated yet.",
+    "track_playing": "Playing: {dateiname}",
+    "results_restored": "RESULTS kept: {ordner}"
   },
   "ui": {
     "report_title": "REPORT",
@@ -40,14 +43,17 @@
       "cleared_report": "List cleared. Select a WAV file and tap “Process”.",
       "processing_report": "Processing: {wav}\nPlease wait …",
       "processing_done_report": "Processing complete! Folder: {ordner}\nTempo: {bpm} BPM | Offset: {versatz} ms\nSlices: {slices} | Empty/Silence: {leer}\nSlices by Category: M:{m} P:{p} V:{v}",
-      "processing_aborted_report": "Processing aborted. See the status area for details."
+      "processing_aborted_report": "Processing aborted. See the status area for details.",
+      "duplicates_hidden": "Duplicates hidden: {n}",
+      "key_suggestion": "Key suggestion: {tonart}",
+      "restored_report": "Restored last candidate list: {ordner}"
     },
     "pool": {
       "tab_library": "1. Sample Library (LIBRARY)",
       "tab_generator": "2. Generator Pool",
       "library_content_title": "Samples in “{kat}” ({n} files):",
       "btn_add_to_selection": "Add to Generator Selection",
-      "btn_delete": "Remove from Pool Selection",
+      "btn_delete": "Delete sample permanently",
       "active_generator_samples_title": "Active Samples in Generator Pool ({n}):",
       "btn_remove_from_selection": "Remove from Generator Selection",
       "empty_slot": "Empty",
@@ -82,14 +88,23 @@
         "flaechig": "Pad"
       },
       "transitions_fills": "Transitions & Fills:",
-      "transition_melody_on": "Melody Transitions: ON",
-      "transition_melody_off": "Melody Transitions: OFF",
       "transition_drums_on": "Drum Fills: ON",
       "transition_drums_off": "Drum Fills: OFF",
       "variation_controls": "Variation Controls (0–5):",
       "voice_variation": "Voice Variation",
       "melodie_variation": "Melody Variation",
-      "btn_generate": "GENERATE BEAT (from POOL/)"
+      "btn_generate": "GENERATE BEAT (from selection)",
+      "transition_voice_on": "Voice Transitions: ON",
+      "transition_voice_off": "Voice Transitions: OFF",
+      "btn_play_last": "Play last track",
+      "btn_stop": "Stop"
+    },
+    "confirm": {
+      "title": "Are you sure?",
+      "yes": "Yes, delete",
+      "no": "Cancel",
+      "delete_sample": "“{name}” will be permanently deleted from the pool.",
+      "clear_results": "The candidate list in RESULTS will be permanently cleared."
     }
   },
   "pipeline": {
@@ -120,7 +135,9 @@
     "load_settings_failed": "Error loading settings: {ex}",
     "save_settings_failed": "Error saving settings: {ex}",
     "write_cache_failed": "Error writing pool cache: {ex}",
-    "analyze_sample_failed": "Error analyzing pool sample {dateiname}: {ex}"
+    "analyze_sample_failed": "Error analyzing pool sample {dateiname}: {ex}",
+    "sample_unreadable": "Sample {rel} unreadable: {ex}",
+    "sample_unusable": "Sample {rel} is marked empty/too short and cannot play"
   },
   "cli": {
     "specify_wav": "Error: Please specify a WAV file.",
@@ -144,6 +161,6 @@
       "slices": "Slices",
       "empty": "Empty"
     },
-    "help": "\n========================================================================\n                       OHRICUT - Help & Guide\n========================================================================\n\nOHRICUT is a tool for quickly creating beats and loops from your own\naudio material.\n\n1. GRAPHICAL USER INTERFACE (GUI)\n------------------------------------------------------------------------\nRun without arguments:\n  python3 ohricut_app.py\n\nThe interface is divided into three tabs:\n  - CUT:      Select WAV file, inspect silence & tempo,\n              slice to grid. The lower half displays all\n              slices with detailed properties.\n  - POOL:     Preview slices and manually move them into POOL folders.\n              Contains a detail view of all samples loaded into\n              the generator.\n  - GENERATE: Create beats from the approved POOL.\n              Output in GENERATED_MUSIC/.\n  - Settings (Drum Mode, Sidechain, Bass, Transitions, Variations) are located under GENERATE.\n\n2. COMMAND LINE (CLI)\n------------------------------------------------------------------------\n- Show help:\n    python3 ohricut_app.py help (or: hilfe, --help)\n\n- Process file (CUT step):\n    python3 ohricut_app.py process /path/to/file.wav (or: verarbeite)\n\n- Generate track (GENERATE step):\n    python3 ohricut_app.py generate [bars] [bpm] [mood] [drum_mode] (or: generiere)\n========================================================================\n"
+    "help": "\n========================================================================\n                       OHRICUT - Help & Guide\n========================================================================\n\nOHRICUT is a tool for quickly creating beats and loops from your own\naudio material.\n\n1. GRAPHICAL USER INTERFACE (GUI)\n------------------------------------------------------------------------\nRun without arguments:\n  python3 ohricut_app.py\n\nThe interface is divided into three tabs:\n  - CUT:      Select WAV file, inspect silence & tempo,\n              slice to grid. The lower half shows the candidates;\n              duplicates and empty slices stay hidden on purpose.\n  - POOL:     Preview slices and manually move them into POOL folders.\n              Contains a detail view of all samples loaded into\n              the generator.\n  - GENERATE: Create beats from the generator selection and\n              play the last track right away.\n              Output in GENERATED_MUSIC/.\n  - Settings (Drum Mode, Sidechain, Bass, Transitions, Variations) are located under GENERATE.\n\n2. COMMAND LINE (CLI)\n------------------------------------------------------------------------\n- Show help:\n    python3 ohricut_app.py help (or: hilfe, --help)\n\n- Process file (CUT step):\n    python3 ohricut_app.py process /path/to/file.wav (or: verarbeite)\n\n- Generate track (GENERATE step):\n    python3 ohricut_app.py generate [bars] [bpm] [mood] [drum_mode] (or: generiere)\n========================================================================\n"
   }
 }

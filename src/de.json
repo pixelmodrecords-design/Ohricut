@@ -15,7 +15,10 @@
     "added_to_selection": "„{name}“ zur Generator-Auswahl hinzugefügt.",
     "removed_from_selection": "Aus Generator-Auswahl entfernt.",
     "generation_started": "Beat-Generierung gestartet …",
-    "slice_moved_to_pool": "Slice nach POOL/{kat}/ verschoben!"
+    "slice_moved_to_pool": "Slice nach POOL/{kat}/ verschoben!",
+    "no_track_yet": "Noch kein Track generiert.",
+    "track_playing": "Spielt: {dateiname}",
+    "results_restored": "RESULTS erhalten: {ordner}"
   },
   "ui": {
     "report_title": "BERICHT",
@@ -40,14 +43,17 @@
       "cleared_report": "Liste geleert. Wähle eine WAV-Datei aus und tippe auf „Verarbeiten“.",
       "processing_report": "Wird verarbeitet: {wav}\nBitte warten …",
       "processing_done_report": "Verarbeitung abgeschlossen! Ordner: {ordner}\nTempo: {bpm} BPM | Versatz: {versatz} ms\nSlices: {slices} | Leer/Stille: {leer}\nSlices nach Kategorie: M:{m} P:{p} V:{v}",
-      "processing_aborted_report": "Verarbeitung abgebrochen. Weitere Informationen stehen im Statusbereich."
+      "processing_aborted_report": "Verarbeitung abgebrochen. Weitere Informationen stehen im Statusbereich.",
+      "duplicates_hidden": "Dubletten ausgeblendet: {n}",
+      "key_suggestion": "Tonart-Vorschlag: {tonart}",
+      "restored_report": "Letzte Kandidatenliste wiederhergestellt: {ordner}"
     },
     "pool": {
       "tab_library": "1. Sample-Bibliothek (LIBRARY)",
       "tab_generator": "2. Generator-Pool",
       "library_content_title": "Samples in „{kat}“ ({n} Dateien):",
       "btn_add_to_selection": "Zur Generator-Auswahl hinzufügen",
-      "btn_delete": "Aus Pool-Auswahl löschen",
+      "btn_delete": "Sample endgültig löschen",
       "active_generator_samples_title": "Aktive Samples im Generator-Pool ({n}):",
       "btn_remove_from_selection": "Aus Generator-Auswahl entfernen",
       "empty_slot": "Leer",
@@ -82,14 +88,23 @@
         "flaechig": "Pad"
       },
       "transitions_fills": "Übergänge & Fills:",
-      "transition_melody_on": "Melodie-Übergänge: EIN",
-      "transition_melody_off": "Melodie-Übergänge: AUS",
       "transition_drums_on": "Drum-Fills: EIN",
       "transition_drums_off": "Drum-Fills: AUS",
       "variation_controls": "Variationsregler (0–5):",
       "voice_variation": "Voice-Variation",
       "melodie_variation": "Melodievariation",
-      "btn_generate": "BEAT GENERIEREN (aus POOL/)"
+      "btn_generate": "BEAT GENERIEREN (aus Auswahl)",
+      "transition_voice_on": "Voice-Übergänge: EIN",
+      "transition_voice_off": "Voice-Übergänge: AUS",
+      "btn_play_last": "Letzten Track abspielen",
+      "btn_stop": "Stopp"
+    },
+    "confirm": {
+      "title": "Sicher?",
+      "yes": "Ja, löschen",
+      "no": "Abbrechen",
+      "delete_sample": "„{name}“ wird endgültig aus dem Pool gelöscht.",
+      "clear_results": "Die Kandidatenliste in RESULTS wird endgültig geleert."
     }
   },
   "pipeline": {
@@ -120,7 +135,9 @@
     "load_settings_failed": "Fehler beim Laden der Einstellungen: {ex}",
     "save_settings_failed": "Fehler beim Speichern der Einstellungen: {ex}",
     "write_cache_failed": "Fehler beim Schreiben des Pool-Cache: {ex}",
-    "analyze_sample_failed": "Fehler beim Analysieren von Pool-Sample {dateiname}: {ex}"
+    "analyze_sample_failed": "Fehler beim Analysieren von Pool-Sample {dateiname}: {ex}",
+    "sample_unreadable": "Sample {rel} nicht lesbar: {ex}",
+    "sample_unusable": "Sample {rel} ist als leer/zu kurz markiert und kann nicht spielen"
   },
   "cli": {
     "specify_wav": "Fehler: Bitte eine WAV-Datei angeben.",
@@ -144,6 +161,6 @@
       "slices": "Slices",
       "empty": "Leer"
     },
-    "help": "\n========================================================================\n                       OHRICUT - Hilfe & Anleitung\n========================================================================\n\nOHRICUT ist ein Werkzeug zum schnellen Erstellen von Beats und Loops aus\neigenem Audiomaterial.\n\n1. GRAPHISCHE OBERFLÄCHE (GUI)\n------------------------------------------------------------------------\nAufruf ohne Argumente:\n  python3 ohricut_app.py\n\nDie Oberfläche gliedert sich in drei Reiter:\n  - CUT:      WAV-Datei auswählen, auf Stille & Tempo untersuchen,\n              auf Raster schneiden. In der unteren Hälfte werden alle\n              Slices mit detaillierten Eigenschaften angezeigt.\n  - POOL:     Slices vorhören und gezielt per Hand freigeben (verschieben)\n              in die POOL-Ordner. Enthält eine Detailansicht aller Samples,\n              die in den Generator geladen werden.\n  - GENERATE: Beats aus dem freigegebenen POOL erzeugen.\n              Output in GENERATED_MUSIC/.\n  - Einstellungen (Drum-Modus, Sidechain, Bass, Übergänge, Variationen) liegen unter GENERATE.\n\n2. KOMMANDOZEILE (CLI)\n------------------------------------------------------------------------\n- Hilfe anzeigen:\n    python3 ohricut_app.py help (oder: hilfe, --help)\n\n- Datei verarbeiten (CUT-Schritt):\n    python3 ohricut_app.py process /pfad/zur/datei.wav (oder: verarbeite)\n\n- Track generieren (GENERATE-Schritt):\n    python3 ohricut_app.py generate [takte] [bpm] [stimmung] [drum_mode] (oder: generiere)\n========================================================================\n"
+    "help": "\n========================================================================\n                       OHRICUT - Hilfe & Anleitung\n========================================================================\n\nOHRICUT ist ein Werkzeug zum schnellen Erstellen von Beats und Loops aus\neigenem Audiomaterial.\n\n1. GRAPHISCHE OBERFLÄCHE (GUI)\n------------------------------------------------------------------------\nAufruf ohne Argumente:\n  python3 ohricut_app.py\n\nDie Oberfläche gliedert sich in drei Reiter:\n  - CUT:      WAV-Datei auswählen, auf Stille & Tempo untersuchen,\n              auf Raster schneiden. Die untere Hälfte zeigt die Kandidaten;\n              Dubletten und Leere bleiben bewusst ausgeblendet.\n  - POOL:     Slices vorhören und gezielt per Hand freigeben (verschieben)\n              in die POOL-Ordner. Enthält eine Detailansicht aller Samples,\n              die in den Generator geladen werden.\n  - GENERATE: Beats aus der Generator-Auswahl erzeugen und\n              den letzten Track direkt abspielen.\n              Output in GENERATED_MUSIC/.\n  - Einstellungen (Drum-Modus, Sidechain, Bass, Übergänge, Variationen) liegen unter GENERATE.\n\n2. KOMMANDOZEILE (CLI)\n------------------------------------------------------------------------\n- Hilfe anzeigen:\n    python3 ohricut_app.py help (oder: hilfe, --help)\n\n- Datei verarbeiten (CUT-Schritt):\n    python3 ohricut_app.py process /pfad/zur/datei.wav (oder: verarbeite)\n\n- Track generieren (GENERATE-Schritt):\n    python3 ohricut_app.py generate [takte] [bpm] [stimmung] [drum_mode] (oder: generiere)\n========================================================================\n"
   }
 }

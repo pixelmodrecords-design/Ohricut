@@ -31,11 +31,16 @@ AUSWAHL_PFAD = os.path.join(PROJECT_ROOT, "auswahl_generator.json")
 STANDARD_EINSTELLUNGEN = {
     "sprache": "en",                    # de / en
     "drum_modus": "break",              # straight / break / shuffle
+    "stimmung": "Entspannt",            # Energetisch / Entspannt / Minimal
+    "bpm": 125,                         # 40 bis 240
+    "takte": 32,                        # 16 / 32 / 64 in der GUI, CLI 8 bis 256
+    "grundton": 0,                      # 0=C bis 11=B
+    "modus": "Dur",                     # Dur / Moll
     "sidechain": "mid",                 # soft (-1.5dB) / mid (-3.0dB) / hard (-6.0dB)
     "bass_synth": True,
     "bass_synth_klangart": "saettigung", # saegeszahn / saettigung / slap / flaechig
-    "uebergang_melodie": True,
-    "uebergang_drums": True,
+    "voice_uebergang": True,            # Voice-Übergang alle 4 Takte
+    "drum_fills": True,                 # Drum-Fills im letzten Takt eines Blocks
     "voice_variation": 0,               # 0 bis 5
     "melodie_variation": 0              # 0 bis 5
 }
@@ -48,24 +53,66 @@ SIDECHAIN_DB = {
 
 
 # ============ Einstellungen ============
+def _bereinige_einstellungen(daten):
+    """Nur bekannte Schlüssel, nur gültige Werte. Alte Schalternamen werden migriert:
+    uebergang_drums steuerte in Wahrheit die Voice-Übergänge, uebergang_melodie tat nichts."""
+    e = dict(STANDARD_EINSTELLUNGEN)
+    if not isinstance(daten, dict):
+        return e
+    daten = dict(daten)
+    if "voice_uebergang" not in daten and "uebergang_drums" in daten:
+        daten["voice_uebergang"] = daten["uebergang_drums"]
+    e.update({k: v for k, v in daten.items() if k in STANDARD_EINSTELLUNGEN})
+    if e["sprache"] not in ("de", "en"):
+        e["sprache"] = "en"
+    if e["drum_modus"] not in ("straight", "break", "shuffle"):
+        e["drum_modus"] = "break"
+    if e["stimmung"] not in ("Energetisch", "Entspannt", "Minimal"):
+        e["stimmung"] = "Entspannt"
+    if not isinstance(e["bpm"], int) or isinstance(e["bpm"], bool) or not 40 <= e["bpm"] <= 240:
+        e["bpm"] = 125
+    if not isinstance(e["takte"], int) or isinstance(e["takte"], bool) or not 8 <= e["takte"] <= 256:
+        e["takte"] = 32
+    if not isinstance(e["grundton"], int) or isinstance(e["grundton"], bool):
+        e["grundton"] = 0
+    e["grundton"] %= 12
+    if e["modus"] not in ("Dur", "Moll"):
+        e["modus"] = "Dur"
+    if e["sidechain"] not in SIDECHAIN_DB:
+        e["sidechain"] = "mid"
+    if e["bass_synth_klangart"] not in ("saegeszahn", "saettigung", "slap", "flaechig"):
+        e["bass_synth_klangart"] = "saettigung"
+    for k in ("bass_synth", "voice_uebergang", "drum_fills"):
+        e[k] = bool(e[k])
+    for k in ("voice_variation", "melodie_variation"):
+        if not isinstance(e[k], int) or isinstance(e[k], bool):
+            e[k] = 0
+        e[k] = max(0, min(5, e[k]))
+    return e
+
+
 def lade_einstellungen():
     einstellungen = dict(STANDARD_EINSTELLUNGEN)
     if os.path.isfile(EINSTELLUNGEN_PFAD):
         try:
             with open(EINSTELLUNGEN_PFAD, "r", encoding="utf-8") as fh:
-                daten = json.load(fh)
-                einstellungen.update({k: v for k, v in daten.items() if k in STANDARD_EINSTELLUNGEN})
+                einstellungen = _bereinige_einstellungen(json.load(fh))
         except Exception as ex:
             print(i18n.t("logic.load_settings_failed", ex=ex))
+    setze_ziel(grund=einstellungen["grundton"], modus=einstellungen["modus"])
     return einstellungen
 
 
 def speichere_einstellungen(einstellungen):
+    einstellungen = _bereinige_einstellungen(einstellungen)
+    tmp = EINSTELLUNGEN_PFAD + ".tmp"
     try:
-        with open(EINSTELLUNGEN_PFAD, "w", encoding="utf-8") as fh:
+        with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(einstellungen, fh, ensure_ascii=False, indent=2)
+        os.replace(tmp, EINSTELLUNGEN_PFAD)
     except Exception as ex:
         print(i18n.t("logic.save_settings_failed", ex=ex))
+    return einstellungen
 
 
 # ============ Pool-Verwaltung & Cache ============
@@ -426,13 +473,25 @@ def grundnote_hz(ziel):
 
 
 def ziel_tonart(pools):
+    """Gewichtete Tonart aus MELODY/VOICE. Einträge dürfen aus dem Generator-Pool
+    (mit Gewicht w), dem Pool-Cache oder einem CUT-Index (ohne w) stammen."""
     gew = {}
     for kat, faktor in (("MELODY", 0.5), ("VOICE", 0.5)):
-        for e in pools[kat]:
+        for e in pools.get(kat, []):
             t = e.get("tonart")
             if _wurzel(t) is not None and e.get("tonart_sicherheit", 0) >= TONART_SICHER_MIN:
-                gew[t] = gew.get(t, 0.0) + faktor * e["w"]
+                gew[t] = gew.get(t, 0.0) + faktor * float(e.get("w", 1.0) or 1.0)
     return max(gew, key=gew.get) if gew else None
+
+
+def ziel_tonart_aus_index(index):
+    """Tonart-Vorschlag aus den gerade geschnittenen Slices (index.json),
+    nicht aus dem alten Pool. Dubletten und leere Slices zählen nicht."""
+    pools = {"MELODY": [], "VOICE": []}
+    for e in index or []:
+        if e.get("cat") in pools and not e.get("dup_of") and not e.get("leer"):
+            pools[e["cat"]].append(e)
+    return ziel_tonart(pools)
 
 
 # Gewählter Grundton und Dur/Moll (nicht gespeichert, Start C Dur). Wirkt auf Melodie und Bass.
@@ -446,7 +505,7 @@ def ziel_string():
 def setze_ziel(grund=None, modus=None):
     if grund is not None:
         ZIEL["grund"] = grund % 12
-    if modus is not None:
+    if modus in ("Dur", "Moll"):
         ZIEL["modus"] = modus
 
 
@@ -548,18 +607,21 @@ def lade_auswahl_pools(bpm):
     auswahl = lade_auswahl()
     pools = {k: [] for k in kern.POOL_KATS}
     aktiv = set()
+    fehler = []
     for kat in kern.POOL_KATS:
         for rel in auswahl.get(kat, []):
             aktiv.add(rel)
             try:
                 e = _lade_eintrag(rel)
-            except Exception:
-                e = None
-            if e is None or e["leer"] or e["dauer"] < kern.MIN_DUR_S:
-                if kat in DRUM_KATS:
-                    pools[kat].append(None)      # Platz bleibt belegt, die Rolle schweigt
+            except Exception as ex:
+                fehler.append(i18n.t("logic.sample_unreadable", rel=rel, ex=ex))
+                continue
+            if e["leer"] or e["dauer"] < kern.MIN_DUR_S:
+                fehler.append(i18n.t("logic.sample_unusable", rel=rel))
                 continue
             pools[kat].append(dict(e, x=e["x"], dauer=len(e["x"]) / kern.SR))
+    if fehler:
+        raise ValueError("; ".join(fehler))
     for rel in list(_AUDIO_CACHE):
         if rel not in aktiv:
             del _AUDIO_CACHE[rel]
@@ -709,7 +771,8 @@ def _sequenz(pools, rnd, einst, takte, bpm, stimmung, opt):
         hat_set |= set(open_base)
     if hat_closed is not None:
         hat_set |= set(closed_base)
-    ueb_drums = einst.get("uebergang_drums", True)
+    voice_uebergang = einst.get("voice_uebergang", einst.get("uebergang_drums", True))
+    drum_fills = einst.get("drum_fills", True)
     p_trans = TRANS_WAHRSCHEINLICHKEIT if opt["transposition"] else 0.0
     mel_var = int(einst.get("melodie_variation", 0) or 0)
     voice_var = int(einst.get("voice_variation", 0) or 0)
@@ -816,7 +879,7 @@ def _sequenz(pools, rnd, einst, takte, bpm, stimmung, opt):
         pos = int(step * step_s * kern.SR)
         if pos >= total:
             break
-        fill_takt = (takt + 1) % dv["fill_takte"] == 0
+        fill_takt = drum_fills and (takt + 1) % dv["fill_takte"] == 0
         fill = p >= FILL_AB and fill_takt
         if dm["swing"]:
             dpos = pos + (int(dm["swing"] * step_s * kern.SR) if p % 2 == 1 else 0)
@@ -865,7 +928,7 @@ def _sequenz(pools, rnd, einst, takte, bpm, stimmung, opt):
         if perc_high is not None and p in perc_treffer:
             kern.lege_ab(rhy, perc_high, dpos, GAIN["PERC_HIGH"])
 
-        if p == 12 and (takt + 1) % 4 == 0 and trans and ueb_drums:
+        if p == 12 and (takt + 1) % 4 == 0 and trans and voice_uebergang:
             kern.lege_ab(rhy, zufall(rnd, trans), pos, GAIN["TRANS"])
 
         if chops and p in chop_steps and rnd.random() < CHOP_WAHRSCHEINLICHKEIT:
@@ -895,9 +958,11 @@ def hat_drum_sample(pools):
     return any(d is not None for kat in DRUM_KATS for d in pools.get(kat, []))
 
 
-def generiere_track(bpm=125, takte=32, stimmung="Entspannt", optionen=None):
+def generiere_track(bpm=125, takte=32, stimmung=None, optionen=None):
     """Erzeugt einen Track aus der Auswahl (POOL, Abschnitt 2). Gibt den Dateipfad zurueck.
     optionen: dict mit transposition und bass_verlauf (Standard: bass_verlauf an, Transposition aus)."""
+    if stimmung is None:
+        stimmung = lade_einstellungen()["stimmung"]
     norm_stimmung = STIMMUNGEN_MAPPING.get(str(stimmung).strip().lower())
     if not norm_stimmung:
         raise ValueError(i18n.t("logic.unknown_mood", stimmung=stimmung))

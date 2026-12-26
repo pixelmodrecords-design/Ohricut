@@ -6,3 +6,11 @@ __pycache__/
 # Temporary / workspace files
 *.tmp
 *.defekt
+
+# Persönliche Arbeitsdaten (Samples, Auswahl, Einstellungen, Ergebnisse)
+RESULTS/
+POOL/
+GENERATED_MUSIC/
+ohricut_einstellungen.json
+auswahl_generator.json
+auswahl_generator.json.defekt

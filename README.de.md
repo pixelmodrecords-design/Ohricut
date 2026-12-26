@@ -42,11 +42,12 @@ Die automatische Kategorisierung liefert Vorschläge. Die Entscheidung, welche S
 ### GENERATE – Beats erzeugen
 
 - Tracks aus den ausdrücklich ausgewählten Pool-Samples generieren
-- Drum-Modi, Sidechain, Bass-Synthese, Variationen und Übergänge konfigurieren
+- Drum-Modi, Sidechain, Bass-Synthese, Variationen, Voice-Übergänge und Drum-Fills konfigurieren
+- Den zuletzt generierten Track direkt in der GUI abspielen und stoppen
 - Stimmung, Tempo und Tracklänge festlegen
 - Das Ergebnis als WAV-Datei ausgeben
 
-Die Generator-Auswahl wird in `auswahl_generator.json` gespeichert. Die Einstellungen liegen in `ohricut_einstellungen.json`; der Sample-Analyse-Cache liegt unter `POOL/pool_cache.json`.
+Die Generator-Auswahl wird in `auswahl_generator.json` gespeichert. Die Einstellungen liegen in `ohricut_einstellungen.json` und enthalten auch Stimmung, BPM, Takte, Grundton und Modus; der Sample-Analyse-Cache liegt unter `POOL/pool_cache.json`. `RESULTS/` wird beim GUI-Start nicht mehr geleert, die neueste Kandidatenliste wird wiederhergestellt. Dubletten und leere Slices bleiben bewusst ausgeblendet, nur ihre Anzahl steht im Bericht.
 
 ## Voraussetzungen
 
@@ -118,7 +119,7 @@ Argumente:
 |---|---|---|
 | `takte` / `bars` | Anzahl der Takte (8 bis 256) | `32` |
 | `bpm` | Tempo (40 bis 240 BPM) | `125` |
-| `stimmung` / `mood` | Generator-Stimmung (`Energetic`/`Energetisch`, `Relaxed`/`Entspannt`, `Minimal`) | `Energetic` / `Energetisch` |
+| `stimmung` / `mood` | Generator-Stimmung (`Energetic`/`Energetisch`, `Relaxed`/`Entspannt`, `Minimal`) | Gespeicherte GUI-Einstellung |
 | `drum_mode` | Optionaler Drum-Modus (`straight`, `break`, `shuffle`) | Gespeicherte GUI-Einstellung |
 
 Die Generierung verwendet die gespeicherte Generator-Auswahl und die vorhandenen Einstellungen. Ohne Drum-Modus wird die gespeicherte GUI-Einstellung verwendet. Ein angegebener Drum-Modus gilt nur für diesen Generierungslauf und verändert gespeicherte Einstellungen nicht. Mindestens ein verwendbares Drum-Sample muss ausgewählt sein. Die erzeugte WAV-Datei wird in `GENERATED_MUSIC/` gespeichert.
@@ -142,7 +143,7 @@ Diese Arbeitsdaten werden nicht automatisch mit dem Repository synchronisiert. S
 
 ## Unterstützte Audiodateien
 
-Der aktuelle Import- und Verarbeitungsworkflow ist auf WAV-Dateien ausgelegt. Andere Audioformate müssen vor dem Import extern in WAV umgewandelt werden.
+Der aktuelle Import- und Verarbeitungsworkflow ist auf WAV-Dateien ausgelegt, einschließlich Float-WAV (32/64 Bit, WAVE_FORMAT_EXTENSIBLE und RF64). Andere Audioformate müssen vor dem Import extern in WAV umgewandelt werden. Ausgewählte Samples, die nicht lesbar oder als leer/zu kurz markiert sind, melden sich mit einer Fehlermeldung, statt still zu schweigen.
 
 ## Hinweise zur Plattform
 
@@ -151,3 +152,13 @@ OHRICUT verwendet Pygame für die grafische Oberfläche und NumPy für die Audio
 ## Projektstatus
 
 Dieses Repository enthält den aktuellen Python-Quellcode und das Sample-Archiv. Die Dokumentation beschreibt die Funktionen, die sich aus dem derzeitigen Code ergeben; sie ist keine Aussage über Tests auf jeder Plattform oder Python-Version.
+
+## Bonus-Samples
+
+`drumsets_samples.zip` enthält 59 Drum-Samples aus der Klangerzeugung der Ohrinator-Familie als Bonus. Sie liegen bewusst nicht in `RESULTS/`, weil dieser Ordner geleert werden kann. Wer sie nutzen will, entpackt sie und legt die gewünschten Samples direkt in die passenden `POOL/`-Kategorien.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests
+```

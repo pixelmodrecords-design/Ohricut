@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import uuid
 import hashlib
+import struct
 import numpy as np
 try:
     from src import ohricut_i18n as i18n
@@ -83,24 +84,76 @@ def bereinigter_ordnername(dateiname):
 
 
 # ============ Audio I/O ============
-def read_wav_mono(path):
-    with wave.open(path, "rb") as wf:
-        nch, sw, sr, nf = wf.getnchannels(), wf.getsampwidth(), wf.getframerate(), wf.getnframes()
-        raw = wf.readframes(nf)
-    if sw == 1:
-        x = (np.frombuffer(raw, np.uint8).astype(np.float32) - 128) / 128
-    elif sw == 2:
-        x = np.frombuffer(raw, "<i2").astype(np.float32) / 32768
-    elif sw == 3:
-        b = np.frombuffer(raw, np.uint8).reshape(-1, 3).astype(np.int32)
-        v = b[:, 0] | (b[:, 1] << 8) | (b[:, 2] << 16)
-        v[v >= 2**23] -= 2**24
-        x = v.astype(np.float32) / 2**23
-    elif sw == 4:
-        x = np.frombuffer(raw, "<i4").astype(np.float32) / 2**31
-    else:
+def _dekodiere_pcm(raw, audio_format, bits):
+    """PCM (Format 1) und IEEE-Float (Format 3) als float32 in [-1, 1]."""
+    if audio_format == 3:                       # IEEE float, z. B. ffmpeg pcm_f32le
+        if bits == 32:
+            return np.frombuffer(raw, "<f4").astype(np.float32)
+        if bits == 64:
+            return np.frombuffer(raw, "<f8").astype(np.float32)
+    elif audio_format == 1:                     # PCM integer
+        if bits == 8:
+            return (np.frombuffer(raw, np.uint8).astype(np.float32) - 128) / 128
+        if bits == 16:
+            return np.frombuffer(raw, "<i2").astype(np.float32) / 32768
+        if bits == 24:
+            b = np.frombuffer(raw, np.uint8).reshape(-1, 3).astype(np.int32)
+            v = b[:, 0] | (b[:, 1] << 8) | (b[:, 2] << 16)
+            v[v >= 2**23] -= 2**24
+            return v.astype(np.float32) / 2**23
+        if bits == 32:
+            return np.frombuffer(raw, "<i4").astype(np.float32) / 2**31
+    raise ValueError(i18n.t("pipeline.wav_format_not_supported"))
+
+
+def _read_wav_riff(path):
+    """Eigener RIFF-Leser für Formate, die Pythons wave-Modul ablehnt:
+    Float-WAV (Format 3), WAVE_FORMAT_EXTENSIBLE und RF64."""
+    with open(path, "rb") as fh:
+        daten = fh.read()
+    if len(daten) < 44 or daten[8:12] != b"WAVE" or daten[:4] not in (b"RIFF", b"RF64"):
         raise ValueError(i18n.t("pipeline.wav_format_not_supported"))
+    fmt = None
+    raw = None
+    ds64_data_size = None
+    pos = 12
+    while pos + 8 <= len(daten):
+        chunk_id = daten[pos:pos + 4]
+        chunk_size = struct.unpack("<I", daten[pos + 4:pos + 8])[0]
+        body = daten[pos + 8:pos + 8 + chunk_size]
+        if chunk_id == b"fmt " and len(body) >= 16:
+            audio_format, nch, sr = struct.unpack("<HHI", body[:8])
+            bits = struct.unpack("<H", body[14:16])[0]
+            if audio_format == 0xFFFE and len(body) >= 40:      # extensible: Subformat-GUID
+                audio_format = struct.unpack("<H", body[24:26])[0]
+                # bits bleibt die Container-Breite (z. B. 24 Bit in 32-Bit-Containern)
+            fmt = (audio_format, nch, sr, bits)
+        elif chunk_id == b"ds64" and len(body) >= 28:
+            ds64_data_size = struct.unpack("<Q", body[8:16])[0]
+        elif chunk_id == b"data":
+            size = ds64_data_size if (chunk_size == 0xFFFFFFFF and ds64_data_size) else chunk_size
+            raw = daten[pos + 8:pos + 8 + size]
+            break
+        pos += 8 + chunk_size + (chunk_size % 2)
+    if fmt is None or raw is None:
+        raise ValueError(i18n.t("pipeline.wav_format_not_supported"))
+    audio_format, nch, sr, bits = fmt
+    if nch < 1 or sr <= 0 or bits % 8:
+        raise ValueError(i18n.t("pipeline.wav_format_not_supported"))
+    frame_bytes = nch * (bits // 8)
+    raw = raw[:len(raw) // frame_bytes * frame_bytes]
+    x = _dekodiere_pcm(raw, audio_format, bits)
     return x.reshape(-1, nch).mean(axis=1), sr
+
+
+def read_wav_mono(path):
+    try:
+        with wave.open(path, "rb") as wf:
+            nch, sw, sr, nf = wf.getnchannels(), wf.getsampwidth(), wf.getframerate(), wf.getnframes()
+            raw = wf.readframes(nf)
+    except (wave.Error, EOFError):
+        return _read_wav_riff(path)             # Float / Extensible / RF64
+    return _dekodiere_pcm(raw, 1, sw * 8).reshape(-1, nch).mean(axis=1), sr
 
 
 def write_wav(path, mono, sr=SR, chunk_size=65536):

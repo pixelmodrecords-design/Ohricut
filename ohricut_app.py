@@ -1,6 +1,7 @@
 """
-OHRICUT: Hauptmodul für Benutzeroberfläche (Pygame mit 4 Reitern) und Kommandozeile (CLI).
+OHRICUT: Hauptmodul für Benutzeroberfläche (Pygame mit 3 Reitern) und Kommandozeile (CLI).
 """
+import json
 import os
 import sys
 import shutil
@@ -43,6 +44,28 @@ def leere_results():
                 os.remove(p)
             except OSError:
                 pass
+
+
+def letzter_results_ordner():
+    """Neuester Ergebnisordner in RESULTS/ mit index.json, oder None.
+    RESULTS wird beim GUI-Start nicht mehr geleert."""
+    if not os.path.isdir(RESULTS_DIR):
+        return None
+    kandidaten = []
+    for n in os.listdir(RESULTS_DIR):
+        p = os.path.join(RESULTS_DIR, n)
+        if os.path.isdir(p) and os.path.isfile(os.path.join(p, "index.json")):
+            kandidaten.append((os.path.getmtime(p), n))
+    return max(kandidaten)[1] if kandidaten else None
+
+
+def tonart_aus_ergebnis(ordner):
+    """Tonart-Vorschlag aus dem CUT-Index des Ergebnisordners."""
+    try:
+        with open(os.path.join(RESULTS_DIR, ordner, "index.json"), encoding="utf-8") as fh:
+            return logik.ziel_tonart_aus_index(json.load(fh))
+    except Exception:
+        return None
 
 
 def starte_auftrag(fn, *args):
@@ -183,15 +206,17 @@ def passend(text, font, max_w):
 
 
 def spiele_audio_vorhoeren(pfad, autoplay_aktiv=True):
-    if not autoplay_aktiv:
-        return
+    if not autoplay_aktiv or not pfad or not os.path.isfile(pfad):
+        return False
     try:
         if pygame.mixer.get_init():
             pygame.mixer.music.stop()
             pygame.mixer.music.load(pfad)
             pygame.mixer.music.play()
+            return True
     except Exception as ex:
         print(i18n.t("cli.preview_error", ex=ex))
+    return False
 
 
 def stoppe_audio_vorhoeren():
@@ -248,7 +273,7 @@ def ui_main():
     def S(v):
         return int(v * k)
 
-    pygame.display.set_caption("OHRICUT v4")
+    pygame.display.set_caption("OHRICUT v6")
     font = pygame.font.Font(None, S(30))
     small = pygame.font.Font(None, S(20))
     title_font = pygame.font.Font(None, S(36))
@@ -273,7 +298,7 @@ def ui_main():
         "cut_scroll": 0,
         "cut_slice_scroll": 0,
         "gewaehlte_wav": None,
-        "letzter_verarbeiteter_ordner": None,
+        "letzter_verarbeiteter_ordner": letzter_results_ordner(),
         "gewaehlter_detail_slice": None,
         "cut_bericht": i18n.t("ui.cut.initial_report"),
         "verarbeitung_laeuft": False,
@@ -286,11 +311,12 @@ def ui_main():
         "pool_generator_scroll": 0,
         "gewaehltes_generator_sample": None,
         # GENERATE State
-        "gen_stimmung": "Entspannt",
-        "gen_bpm": 125,
-        "gen_takte": 32,
+        "gen_stimmung": einstellungen.get("stimmung", "Entspannt"),
+        "gen_bpm": einstellungen.get("bpm", 125),
+        "gen_takte": einstellungen.get("takte", 32),
         "gen_scroll": 0,
-        "gen_gewichte": {"motiv": 50, "phrase": 50, "trans": 30},
+        "letzter_track": None,
+        "bestaetigung": None,
         "einstellungen": einstellungen
     }
 
@@ -362,9 +388,18 @@ def ui_main():
             by += S(16)
 
     def speichere_mode():
-        logik.speichere_einstellungen(app_state["einstellungen"])
+        e = app_state["einstellungen"]
+        e["stimmung"] = app_state["gen_stimmung"]
+        e["bpm"] = app_state["gen_bpm"]
+        e["takte"] = app_state["gen_takte"]
+        e["grundton"] = logik.ZIEL["grund"]
+        e["modus"] = logik.ZIEL["modus"]
+        app_state["einstellungen"] = logik.speichere_einstellungen(e)
 
-    leere_results()  # CUT ist immer der leere Anfang
+    if app_state["letzter_verarbeiteter_ordner"]:
+        app_state["cut_bericht"] = i18n.t("ui.cut.restored_report",
+                                          ordner=app_state["letzter_verarbeiteter_ordner"])
+        melde(i18n.t("status.results_restored", ordner=app_state["letzter_verarbeiteter_ordner"]))
     starte_auftrag(logik.sync_pool_cache)
 
     # Mausrad im CUT-Reiter: kleinerer Wert = langsamer (0.5 = zwei Rasterschritte pro Zeile)
@@ -390,10 +425,9 @@ def ui_main():
             if isinstance(res, dict) and "ordner" in res:
                 z = res.get("zusammenfassung", {}).get("kategorien", {})
                 ordner_basename = os.path.basename(res['ordner'])
-                try:
-                    logik.setze_ziel_aus_tonart(logik.ziel_tonart(logik.sync_pool_cache()))
-                except Exception as ex:
-                    print(i18n.t("cli.key_detection_failed", ex=ex))
+                tonart = tonart_aus_ergebnis(ordner_basename)
+                if tonart and logik.setze_ziel_aus_tonart(tonart):
+                    speichere_mode()
                 app_state["letzter_verarbeiteter_ordner"] = ordner_basename
                 app_state["verarbeitung_laeuft"] = False
                 app_state["cut_bericht"] = (
@@ -406,12 +440,19 @@ def ui_main():
                            m=z.get('MELODY', 0),
                            p=z.get('PERCUSSION', 0),
                            v=z.get('VOICE', 0))
+                    + "\n" + i18n.t("ui.cut.duplicates_hidden",
+                                     n=res.get("zusammenfassung", {}).get("dubletten", 0))
+                    + ("\n" + i18n.t("ui.cut.key_suggestion", tonart=tonart) if tonart else "")
                 )
                 if "bpm" in res and res["bpm"]:
                     app_state["gen_bpm"] = int(round(res["bpm"]))
                 melde(i18n.t("status.processing_done_slices", slices=res['slices'], ordner=ordner_basename))
             elif isinstance(res, str) and res.endswith(".wav"):
-                melde(i18n.t("status.track_created", dateiname=os.path.basename(res)))
+                app_state["letzter_track"] = res
+                if spiele_audio_vorhoeren(res, autoplay_aktiv=app_state["autoplay"]):
+                    melde(i18n.t("status.track_playing", dateiname=os.path.basename(res)))
+                else:
+                    melde(i18n.t("status.track_created", dateiname=os.path.basename(res)))
             STATUS["ergebnis"] = None
 
         # Verarbeitung ist ohne Ergebnis beendet: Fehler steht in der Statuszeile
@@ -420,7 +461,7 @@ def ui_main():
             app_state["cut_bericht"] = i18n.t("ui.cut.processing_aborted_report")
 
         # 1. Kopfzeile mit App-Titel, Sprachumschalter & Autoplay Toggle
-        screen.blit(title_font.render("OHRICUT v5", True, ACCENT_ORANGE), (pad, pad))
+        screen.blit(title_font.render("OHRICUT v6", True, ACCENT_ORANGE), (pad, pad))
         r_lang = pygame.Rect(W - pad - S(250), pad, S(115), S(28))
         zonen["lang_toggle"] = r_lang
         btn(r_lang, i18n.t("ui.language_switch"), active=True)
@@ -727,11 +768,11 @@ def ui_main():
             cy += S(22)
             r_umel = pygame.Rect(content_rect.x + pad, cy, S(180), S(32))
             r_udrum = pygame.Rect(content_rect.x + pad + S(190), cy, S(180), S(32))
-            zonen[("mode_bool", "uebergang_melodie")] = r_umel
-            zonen[("mode_bool", "uebergang_drums")] = r_udrum
-            umel_active = e.get("uebergang_melodie", True)
-            udrum_active = e.get("uebergang_drums", True)
-            btn(r_umel, i18n.t("ui.generate.transition_melody_on") if umel_active else i18n.t("ui.generate.transition_melody_off"), active=umel_active)
+            zonen[("mode_bool", "voice_uebergang")] = r_umel
+            zonen[("mode_bool", "drum_fills")] = r_udrum
+            umel_active = e.get("voice_uebergang", True)
+            udrum_active = e.get("drum_fills", True)
+            btn(r_umel, i18n.t("ui.generate.transition_voice_on") if umel_active else i18n.t("ui.generate.transition_voice_off"), active=umel_active)
             btn(r_udrum, i18n.t("ui.generate.transition_drums_on") if udrum_active else i18n.t("ui.generate.transition_drums_off"), active=udrum_active)
             cy += S(38)
 
@@ -754,6 +795,14 @@ def ui_main():
             gen_bereit = not STATUS["busy"]
             btn(r_generate, i18n.t("ui.generate.btn_generate"), active=gen_bereit, disabled=not gen_bereit)
             cy += S(48) + gap
+            play_rects = row(cy, 2, S(40))
+            zonen["gen_play_last"] = play_rects[0]
+            zonen["gen_stop"] = play_rects[1]
+            spielt = bool(pygame.mixer.get_init() and pygame.mixer.music.get_busy())
+            btn(play_rects[0], i18n.t("ui.generate.btn_play_last"),
+                active=bool(app_state["letzter_track"]) and not spielt)
+            btn(play_rects[1], i18n.t("ui.generate.btn_stop"), active=spielt)
+            cy += S(40) + gap
 
             screen.set_clip(None)
             gen_hoehe = cy + app_state["gen_scroll"] - (content_rect.y + pad)
@@ -762,6 +811,27 @@ def ui_main():
 
         # 4. Festes Berichtsfeld unten (Status + Ergebnisse, auf jeder Seite gleich)
         zeichne_bericht([STATUS["text"]] + app_state["cut_bericht"].split("\n"))
+
+        # 5. Rückfrage vor endgültigem Löschen
+        if app_state["bestaetigung"]:
+            overlay = pygame.Surface((W, H), pygame.SRCALPHA)
+            overlay.fill((0, 0, 0, 170))
+            screen.blit(overlay, (0, 0))
+            box = pygame.Rect(pad, H // 2 - S(90), W - 2 * pad, S(180))
+            pygame.draw.rect(screen, PANEL, box, border_radius=S(10))
+            pygame.draw.rect(screen, ACCENT_RED, box, max(2, S(3)), border_radius=S(10))
+            screen.blit(font.render(i18n.t("ui.confirm.title"), True, ACCENT_YELLOW),
+                        (box.x + pad, box.y + pad))
+            for i, zeile in enumerate(app_state["bestaetigung"]["text"].split("\n")):
+                screen.blit(small.render(passend(zeile, small, box.w - 2 * pad), True, TEXT_LIGHT),
+                            (box.x + pad, box.y + S(48) + i * S(20)))
+            bw = (box.w - 3 * pad) // 2
+            r_ja = pygame.Rect(box.x + pad, box.bottom - S(56), bw, S(42))
+            r_nein = pygame.Rect(box.x + 2 * pad + bw, box.bottom - S(56), bw, S(42))
+            zonen["confirm_yes"] = r_ja
+            zonen["confirm_no"] = r_nein
+            btn(r_ja, i18n.t("ui.confirm.yes"), gefahr=True)
+            btn(r_nein, i18n.t("ui.confirm.no"), active=True)
 
         pygame.display.flip()
 
@@ -780,12 +850,32 @@ def ui_main():
                     drag_sb["y0"] = pos[1]
                     continue
 
-                hit = [key for key, r in zonen.items() if r.collidepoint(pos) and (
-                    key in ("autoplay_toggle", "lang_toggle") or (isinstance(key, tuple) and key[0] == "tab")
-                    or content_rect.collidepoint(pos))]
+                if app_state["bestaetigung"]:
+                    hit = [key for key in ("confirm_yes", "confirm_no")
+                           if key in zonen and zonen[key].collidepoint(pos)]
+                else:
+                    hit = [key for key, r in zonen.items() if r.collidepoint(pos) and (
+                        key in ("autoplay_toggle", "lang_toggle") or (isinstance(key, tuple) and key[0] == "tab")
+                        or content_rect.collidepoint(pos))]
                 if hit:
                     key = hit[0]
-                    if key == "lang_toggle":
+                    if key == "confirm_no":
+                        app_state["bestaetigung"] = None
+                    elif key == "confirm_yes":
+                        aktion = app_state["bestaetigung"]
+                        app_state["bestaetigung"] = None
+                        stoppe_audio_vorhoeren()
+                        if aktion["typ"] == "cut_leeren":
+                            leere_results()
+                            app_state["letzter_verarbeiteter_ordner"] = None
+                            app_state["gewaehlter_detail_slice"] = None
+                            app_state["cut_slice_scroll"] = 0
+                            app_state["cut_bericht"] = i18n.t("ui.cut.cleared_report")
+                            melde(i18n.t("status.list_cleared"))
+                        elif aktion["typ"] == "pool_delete":
+                            if starte_auftrag(job_loeschen, aktion["kat"], aktion["name"]):
+                                app_state["gewaehltes_pool_sample"] = None
+                    elif key == "lang_toggle":
                         neue_sprache = "en" if i18n.hole_sprache() == "de" else "de"
                         i18n.setze_sprache(neue_sprache)
                         app_state["einstellungen"]["sprache"] = neue_sprache
@@ -842,13 +932,8 @@ def ui_main():
                                 app_state["gewaehlter_detail_slice"] = None
 
                     elif key == "cut_leeren":
-                        stoppe_audio_vorhoeren()
-                        leere_results()
-                        app_state["letzter_verarbeiteter_ordner"] = None
-                        app_state["gewaehlter_detail_slice"] = None
-                        app_state["cut_slice_scroll"] = 0
-                        app_state["cut_bericht"] = i18n.t("ui.cut.cleared_report")
-                        melde(i18n.t("status.list_cleared"))
+                        app_state["bestaetigung"] = {"typ": "cut_leeren",
+                                                     "text": i18n.t("ui.confirm.clear_results")}
 
                     elif key == "cut_verarbeiten":
                         wav = app_state["gewaehlte_wav"]
@@ -911,9 +996,10 @@ def ui_main():
                     elif key == "pool_sample_loeschen":
                         sample = app_state["gewaehltes_pool_sample"]
                         if sample:
-                            stoppe_audio_vorhoeren()
-                            if starte_auftrag(job_loeschen, app_state["pool_kat_filter"], sample[0]):
-                                app_state["gewaehltes_pool_sample"] = None
+                            app_state["bestaetigung"] = {
+                                "typ": "pool_delete", "kat": app_state["pool_kat_filter"],
+                                "name": sample[0],
+                                "text": i18n.t("ui.confirm.delete_sample", name=sample[0])}
 
                     elif key == "pool_zur_auswahl":
                         sample = app_state["gewaehltes_pool_sample"]
@@ -937,12 +1023,15 @@ def ui_main():
                     # GENERATE Actions
                     elif isinstance(key, tuple) and key[0] == "gen_stimmung":
                         app_state["gen_stimmung"] = key[1]
+                        speichere_mode()
 
                     elif isinstance(key, tuple) and key[0] == "gen_bpm_change":
                         app_state["gen_bpm"] = clamp(app_state["gen_bpm"] + key[1], 40, 240)
+                        speichere_mode()
 
                     elif isinstance(key, tuple) and key[0] == "gen_takte":
                         app_state["gen_takte"] = key[1]
+                        speichere_mode()
 
                     elif key == "gen_start":
                         stoppe_audio_vorhoeren()
@@ -954,11 +1043,23 @@ def ui_main():
                             app_state["gen_stimmung"],
                         )
 
+                    elif key == "gen_play_last":
+                        track = app_state["letzter_track"]
+                        if track and spiele_audio_vorhoeren(track, autoplay_aktiv=True):
+                            melde(i18n.t("status.track_playing", dateiname=os.path.basename(track)))
+                        else:
+                            melde(i18n.t("status.no_track_yet"))
+
+                    elif key == "gen_stop":
+                        stoppe_audio_vorhoeren()
+
                     # Einstellungen (unter GENERATE)
                     elif key == ("ziel", "grundton"):
                         logik.setze_ziel(grund=logik.ZIEL["grund"] + 1)
+                        speichere_mode()
                     elif key == ("ziel", "modus"):
                         logik.setze_ziel(modus="Moll" if logik.ZIEL["modus"] == "Dur" else "Dur")
+                        speichere_mode()
 
                     elif isinstance(key, tuple) and key[0] == "mode_bool":
                         var = key[1]
@@ -1038,6 +1139,9 @@ if __name__ == "__main__":
             print(f"  {i18n.t('cli.details.offset')}:     {res['versatz_ms']} ms")
             print(f"  {i18n.t('cli.details.slices')}:     {res['slices']}")
             print(f"  {i18n.t('cli.details.empty')}:      {res['leer']}")
+            tonart = tonart_aus_ergebnis(os.path.basename(res['ordner']))
+            if tonart:
+                print(f"  {i18n.t('ui.cut.key_suggestion', tonart=tonart)}")
         except Exception as ex:
             print(i18n.t("cli.processing_failed", ex=ex))
             traceback.print_exc()
@@ -1050,7 +1154,7 @@ if __name__ == "__main__":
         except ValueError:
             print(i18n.t("cli.invalid_bars_bpm"))
             sys.exit(1)
-        stimmung = args[3] if len(args) > 3 else "Energetisch"
+        stimmung = args[3] if len(args) > 3 else logik.lade_einstellungen()["stimmung"]
         drum_mode = args[4].lower() if len(args) > 4 else None
 
         optionen = {}
